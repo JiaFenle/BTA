@@ -122,8 +122,8 @@ object BiliCacheParser {
                 cid = page?.optLong("cid", 0)?.takeIf { it > 0 },
                 quality = quality,
                 codec = codec,
-                dir = "$root/$entryDirRel",
-                mediaDir = "$root/$mediaDirRel",
+                dir = normalize("$root/$entryDirRel"),
+                mediaDir = normalize("$root/$mediaDirRel"),
                 videoFile = "$root/$videoRel",
                 audioFile = audioRel?.let { "$root/$it" },
                 danmakuFile = files[danmakuRel]?.let { "$root/$danmakuRel" },
@@ -140,6 +140,8 @@ object BiliCacheParser {
             compareByDescending<CachedVideo> { it.saveTimeMs }.thenBy { it.title },
         )
     }
+
+    private fun normalize(path: String): String = path.trimEnd('/').ifBlank { "/" }
 
     private fun findEntryDir(mediaDirRel: String, entryByDir: Map<String, String>): String? {
         var dir = mediaDirRel

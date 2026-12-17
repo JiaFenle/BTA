@@ -193,8 +193,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearFinishedJobs() = JobRepository.clearFinished()
 
     fun deleteCache(video: CachedVideo) {
+        val target = video.dir.trimEnd('/')
+        val roots = BiliCacheParser.effectiveRoots(settings.value.cacheRoot)
+            .map { it.first.trimEnd('/') }
+        val unsafe = roots.any { root ->
+            target == root || target.length <= root.length + 1 || !target.startsWith("$root/")
+        }
+        if (unsafe) {
+            _toast.value = "路径异常，已阻止删除操作"
+            return
+        }
         viewModelScope.launch {
-            val deleted = withContext(Dispatchers.IO) { graph.fs.delete(video.dir) }
+            val deleted = withContext(Dispatchers.IO) { graph.fs.delete(target) }
             if (deleted) {
                 _library.update { state -> state.copy(videos = state.videos.filterNot { it.id == video.id }) }
                 _toast.value = "已删除缓存：${video.title}"
