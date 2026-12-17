@@ -99,8 +99,8 @@ keyPassword=******
 
 | 文件 | 适用设备 |
 | --- | --- |
-| `BTA-1.0.0-arm64-v8a.apk` | 绝大多数 Android 手机 / 平板 |
-| `BTA-1.0.0-x86_64.apk` | Android 模拟器（x86_64）、部分特殊设备 |
+| `BTA-release-1.0.0-arm64-v8a.apk` | 绝大多数 Android 手机 / 平板 |
+| `BTA-release-1.0.0-x86_64.apk` | Android 模拟器（x86_64）、部分特殊设备 |
 
 ## 常见问题
 
