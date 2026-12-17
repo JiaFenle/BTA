@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Today
@@ -40,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -49,11 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jiafenle.bta.ui.theme.AppBlue
 import com.jiafenle.bta.ui.theme.AppGray
-import com.jiafenle.bta.ui.theme.AppPurple
 
 enum class Tab(val label: String) {
     TODAY("今天"),
     LIBRARY("缓存"),
+    AUDIO("音频"),
     TASKS("任务"),
     SETTINGS("设置"),
 }
@@ -334,7 +333,6 @@ fun EmptyState(
 fun DockBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
-    onScan: () -> Unit,
 ) {
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Surface(
@@ -351,38 +349,13 @@ fun DockBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(66.dp)
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             DockItem(Tab.TODAY, Icons.Rounded.Today, selected, onSelect, Modifier.weight(1f))
             DockItem(Tab.LIBRARY, Icons.Rounded.VideoLibrary, selected, onSelect, Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .weight(1.05f)
-                    .height(66.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(AppBlue, AppPurple),
-                            ),
-                        )
-                        .clickable { onScan() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.QrCodeScanner,
-                        contentDescription = "扫描缓存",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
+            DockItem(Tab.AUDIO, Icons.Rounded.MusicNote, selected, onSelect, Modifier.weight(1f))
             DockItem(Tab.TASKS, Icons.Rounded.Sync, selected, onSelect, Modifier.weight(1f))
             DockItem(Tab.SETTINGS, Icons.Rounded.Settings, selected, onSelect, Modifier.weight(1f))
         }

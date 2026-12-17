@@ -20,8 +20,8 @@ android {
         applicationId = "com.jiafenle.bta"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         resourceConfigurations += listOf("zh", "en")
     }
 
@@ -117,6 +117,10 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // 应用内播放
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
 
     // FFmpeg 6.0 (full-gpl): x264 / x265 / dav1d / libaom / opus
     implementation("com.arthenica:ffmpeg-kit-full:6.0-2")

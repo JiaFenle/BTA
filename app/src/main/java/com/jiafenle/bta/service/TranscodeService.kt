@@ -23,6 +23,7 @@ import com.jiafenle.bta.ffmpeg.JobRepository
 import com.jiafenle.bta.ffmpeg.JobStatus
 import com.jiafenle.bta.ffmpeg.TranscodeJob
 import com.jiafenle.bta.util.Fmt
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -112,6 +113,10 @@ class TranscodeService : Service() {
             finishJob(jobId, null, "无法读取缓存视频文件，请先在设置中启用提权并确认可访问 Android/data")
             return
         }
+        if (JobRepository.get(jobId)?.status == JobStatus.CANCELLED) {
+            runCatching { workDir.deleteRecursively() }
+            return
+        }
         val audio = copyInput(fs, job.audioFile, workDir)
         val output = FfmpegEngine.outputFile(File(job.outputDir), job.title, job.mode) { it.exists() }
         val command = FfmpegEngine.buildCommand(video, audio, output.path, job.mode)
@@ -126,13 +131,19 @@ class TranscodeService : Service() {
         }
         notifyProgress()
 
+        val done = CompletableDeferred<Unit>()
         val session: FFmpegSession = FFmpegKit.executeAsync(
             command,
-            { finished -> onComplete(jobId, finished, output) },
+            { finished -> onComplete(jobId, finished, output, done) },
             { log -> appendLog(jobId, log.message ?: "") },
             { statistics -> onStatistics(jobId, statistics, job.durationMs) },
         )
         sessionIds[jobId] = session.sessionId
+        if (JobRepository.get(jobId)?.status == JobStatus.CANCELLED) {
+            FFmpegKit.cancel(session.sessionId)
+        }
+        // 串行执行：等待当前任务真正结束再释放队列锁
+        done.await()
     }
 
     private fun copyInput(fs: FsAccess, path: String?, workDir: File): String? {
@@ -181,42 +192,51 @@ class TranscodeService : Service() {
         }
     }
 
-    private fun onComplete(jobId: String, session: FFmpegSession, output: File) {
-        val job = JobRepository.get(jobId) ?: return
-        val success = ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0
-        val tail = session.output?.takeLast(2500).orEmpty()
-        when {
-            job.status == JobStatus.CANCELLED -> {
-                output.delete()
-                JobRepository.update(jobId) {
-                    it.copy(status = JobStatus.CANCELLED, message = "已取消", finishedAt = System.currentTimeMillis())
+    private fun onComplete(
+        jobId: String,
+        session: FFmpegSession,
+        output: File,
+        done: CompletableDeferred<Unit>,
+    ) {
+        try {
+            val job = JobRepository.get(jobId) ?: return
+            val success = ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0
+            val tail = session.output?.takeLast(2500).orEmpty()
+            when {
+                job.status == JobStatus.CANCELLED -> {
+                    output.delete()
+                    JobRepository.update(jobId) {
+                        it.copy(status = JobStatus.CANCELLED, message = "已取消", finishedAt = System.currentTimeMillis())
+                    }
+                }
+                success -> JobRepository.update(jobId) {
+                    it.copy(
+                        status = JobStatus.SUCCESS,
+                        progress = 1f,
+                        message = "输出 ${Fmt.bytes(output.length())}",
+                        outputPath = output.path,
+                        outputBytes = output.length(),
+                        log = (it.log + "\n" + tail).takeLast(6000),
+                        finishedAt = System.currentTimeMillis(),
+                    )
+                }
+                else -> JobRepository.update(jobId) {
+                    it.copy(
+                        status = JobStatus.FAILED,
+                        message = "FFmpeg 返回 ${session.returnCode?.value ?: -1}",
+                        log = (it.log + "\n" + tail).takeLast(6000),
+                        finishedAt = System.currentTimeMillis(),
+                    )
                 }
             }
-            success -> JobRepository.update(jobId) {
-                it.copy(
-                    status = JobStatus.SUCCESS,
-                    progress = 1f,
-                    message = "输出 ${Fmt.bytes(output.length())}",
-                    outputPath = output.path,
-                    outputBytes = output.length(),
-                    log = (it.log + "\n" + tail).takeLast(6000),
-                    finishedAt = System.currentTimeMillis(),
-                )
-            }
-            else -> JobRepository.update(jobId) {
-                it.copy(
-                    status = JobStatus.FAILED,
-                    message = "FFmpeg 返回 ${session.returnCode?.value ?: -1}",
-                    log = (it.log + "\n" + tail).takeLast(6000),
-                    finishedAt = System.currentTimeMillis(),
-                )
-            }
+            sessionIds.remove(jobId)
+            currentJobId = null
+            runCatching { File(getExternalFilesDir(null), "work/$jobId").deleteRecursively() }
+            notifyProgress()
+            stopIfIdle()
+        } finally {
+            done.complete(Unit)
         }
-        sessionIds.remove(jobId)
-        currentJobId = null
-        runCatching { File(getExternalFilesDir(null), "work/$jobId").deleteRecursively() }
-        notifyProgress()
-        stopIfIdle()
     }
 
     private fun finishJob(jobId: String, output: File?, message: String) {

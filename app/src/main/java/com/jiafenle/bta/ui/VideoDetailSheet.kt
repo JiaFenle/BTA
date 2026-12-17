@@ -18,12 +18,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,11 +60,17 @@ import kotlinx.coroutines.launch
 fun VideoDetailSheet(
     video: CachedVideo,
     onDismiss: () -> Unit,
+    onPlayInApp: () -> Unit,
+    onPlayExternal: () -> Unit,
     onStartJob: (EncodeMode) -> Unit,
     onDelete: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val dismissAfter: (() -> Unit) -> Unit = { action ->
+        action()
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -152,6 +159,27 @@ fun VideoDetailSheet(
                 }
             }
 
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PlayActionButton(
+                    icon = Icons.Rounded.PlayArrow,
+                    label = "应用内播放",
+                    primary = true,
+                    modifier = Modifier.weight(1f),
+                    onClick = { dismissAfter(onPlayInApp) },
+                )
+                PlayActionButton(
+                    icon = Icons.Rounded.OpenInNew,
+                    label = "应用外播放",
+                    primary = false,
+                    modifier = Modifier.weight(1f),
+                    onClick = { dismissAfter(onPlayExternal) },
+                )
+            }
+
             Spacer(Modifier.height(18.dp))
             Text(
                 text = "导出与转码",
@@ -193,10 +221,7 @@ fun VideoDetailSheet(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        onDelete()
-                        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-                    },
+                    .clickable { dismissAfter(onDelete) },
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f),
             ) {
@@ -224,6 +249,40 @@ fun VideoDetailSheet(
                 text = "转码输出保存在应用外部目录 Exports 中，可在任务页分享到其他应用。",
                 style = MaterialTheme.typography.labelSmall,
                 color = AppGray,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayActionButton(
+    icon: ImageVector,
+    label: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.clickable { onClick() },
+        shape = RoundedCornerShape(14.dp),
+        color = if (primary) AppBlue else MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 11.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (primary) Color.White else AppBlue,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (primary) Color.White else AppBlue,
             )
         }
     }

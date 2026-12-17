@@ -15,6 +15,7 @@ import com.jiafenle.bta.ffmpeg.TranscodeJob
 import com.jiafenle.bta.priv.PrivilegeMode
 import com.jiafenle.bta.priv.ShizukuBridge
 import com.jiafenle.bta.service.TranscodeService
+import com.jiafenle.bta.util.MediaActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,6 +34,13 @@ data class LibraryState(
     val error: String? = null,
     val lastScanAt: Long = 0,
     val progress: String = "",
+)
+
+data class PlayerRequest(
+    val path: String,
+    val title: String,
+    val audioOnly: Boolean,
+    val coverUrl: String? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -55,6 +63,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
+
+    private val _batchMode = MutableStateFlow(false)
+    val batchMode: StateFlow<Boolean> = _batchMode.asStateFlow()
+
+    private val _selection = MutableStateFlow<Set<String>>(emptySet())
+    val selection: StateFlow<Set<String>> = _selection.asStateFlow()
+
+    private val _preparing = MutableStateFlow<String?>(null)
+    val preparing: StateFlow<String?> = _preparing.asStateFlow()
+
+    private val _playerRequest = MutableStateFlow<PlayerRequest?>(null)
+    val playerRequest: StateFlow<PlayerRequest?> = _playerRequest.asStateFlow()
 
     private var initialized = false
 
@@ -120,6 +140,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 lastScanAt = now,
                 progress = "",
             )
+            val alive = videos.map { it.id }.toSet()
+            _selection.update { selected -> selected.intersect(alive) }
         }
     }
 
@@ -167,7 +189,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activatePrivilege(PrivilegeMode.ADB_WIRED)
     }
 
+    // ---------- 批量管理 ----------
+
+    fun enterBatch(initialId: String? = null) {
+        _batchMode.value = true
+        if (initialId != null) _selection.update { it + initialId }
+    }
+
+    fun exitBatch() {
+        _batchMode.value = false
+        _selection.value = emptySet()
+    }
+
+    fun toggleSelect(id: String) {
+        _selection.update { current -> if (id in current) current - id else current + id }
+    }
+
+    fun selectAll(ids: List<String>) {
+        _selection.update { it + ids }
+    }
+
+    fun clearSelection() {
+        _selection.value = emptySet()
+    }
+
+    fun startBatchJobs(videos: List<CachedVideo>, mode: EncodeMode) {
+        var started = 0
+        var skipped = 0
+        videos.forEach { video ->
+            if (mode == EncodeMode.AUDIO && !video.hasAudio) {
+                skipped++
+                return@forEach
+            }
+            startJobInternal(video, mode)
+            started++
+        }
+        exitBatch()
+        _toast.value = when {
+            started == 0 -> "没有可处理的任务"
+            skipped > 0 -> "已添加 $started 个任务，跳过 $skipped 个无音轨缓存"
+            else -> "已添加 $started 个${mode.label}任务"
+        }
+    }
+
+    fun deleteBatch(videos: List<CachedVideo>) {
+        if (videos.isEmpty()) return
+        val roots = BiliCacheParser.effectiveRoots(settings.value.cacheRoot)
+            .map { it.first.trimEnd('/') }
+        exitBatch()
+        viewModelScope.launch {
+            val deletedIds = withContext(Dispatchers.IO) {
+                videos.mapNotNull { video ->
+                    val target = safeTarget(video, roots) ?: return@mapNotNull null
+                    if (graph.fs.delete(target)) video.id else null
+                }
+            }
+            if (deletedIds.isNotEmpty()) {
+                _library.update { state ->
+                    state.copy(videos = state.videos.filterNot { it.id in deletedIds })
+                }
+            }
+            val failed = videos.size - deletedIds.size
+            _toast.value = when {
+                deletedIds.isEmpty() -> "删除失败，请检查提权状态"
+                failed > 0 -> "已删除 ${deletedIds.size} 个，失败 $failed 个"
+                else -> "已删除 ${deletedIds.size} 个缓存"
+            }
+        }
+    }
+
+    private fun safeTarget(video: CachedVideo, roots: List<String>): String? {
+        val target = video.dir.trimEnd('/')
+        val unsafe = roots.any { root ->
+            target == root || target.length <= root.length + 1 || !target.startsWith("$root/")
+        }
+        return if (unsafe) null else target
+    }
+
     fun startJob(video: CachedVideo, mode: EncodeMode) {
+        startJobInternal(video, mode)
+        _toast.value = "已开始${mode.label}任务"
+    }
+
+    private fun startJobInternal(video: CachedVideo, mode: EncodeMode) {
         val outputDir = File(app.getExternalFilesDir(null), "Exports").apply { mkdirs() }
         val job = TranscodeJob(
             title = video.displayTitle,
@@ -180,7 +284,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         JobRepository.add(job)
         TranscodeService.start(app, job.id)
-        _toast.value = "已开始${mode.label}任务"
     }
 
     fun cancelJob(id: String) {
@@ -193,13 +296,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearFinishedJobs() = JobRepository.clearFinished()
 
     fun deleteCache(video: CachedVideo) {
-        val target = video.dir.trimEnd('/')
         val roots = BiliCacheParser.effectiveRoots(settings.value.cacheRoot)
             .map { it.first.trimEnd('/') }
-        val unsafe = roots.any { root ->
-            target == root || target.length <= root.length + 1 || !target.startsWith("$root/")
-        }
-        if (unsafe) {
+        val target = safeTarget(video, roots)
+        if (target == null) {
             _toast.value = "路径异常，已阻止删除操作"
             return
         }
@@ -212,6 +312,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _toast.value = "删除失败，请检查提权状态"
             }
         }
+    }
+
+    // ---------- 播放 ----------
+
+    fun play(video: CachedVideo, audioOnly: Boolean) {
+        viewModelScope.launch {
+            _preparing.value = video.displayTitle
+            val result = withContext(Dispatchers.IO) {
+                graph.playback.prepare(video, audioOnly)
+            }
+            _preparing.value = null
+            result.onSuccess { path ->
+                _playerRequest.value = PlayerRequest(
+                    path = path,
+                    title = video.displayTitle,
+                    audioOnly = audioOnly,
+                    coverUrl = video.coverUrl,
+                )
+            }.onFailure { error ->
+                _toast.value = "无法播放：${error.message ?: "准备失败"}"
+            }
+        }
+    }
+
+    fun playExternal(video: CachedVideo, audioOnly: Boolean) {
+        viewModelScope.launch {
+            _preparing.value = video.displayTitle
+            val result = withContext(Dispatchers.IO) {
+                graph.playback.prepare(video, audioOnly)
+            }
+            _preparing.value = null
+            result.onSuccess { path ->
+                if (!MediaActions.openExternal(app, path, audioOnly)) {
+                    _toast.value = "未找到可以播放该文件的应用"
+                }
+            }.onFailure { error ->
+                _toast.value = "无法播放：${error.message ?: "准备失败"}"
+            }
+        }
+    }
+
+    fun playLocalFile(path: String, title: String, audioOnly: Boolean) {
+        if (!File(path).exists()) {
+            _toast.value = "文件不存在或已被清理"
+            return
+        }
+        _playerRequest.value = PlayerRequest(path, title, audioOnly)
+    }
+
+    fun playLocalFileExternal(path: String, audioOnly: Boolean) {
+        if (!File(path).exists()) {
+            _toast.value = "文件不存在或已被清理"
+            return
+        }
+        if (!MediaActions.openExternal(app, path, audioOnly)) {
+            _toast.value = "未找到可以播放该文件的应用"
+        }
+    }
+
+    fun closePlayer() {
+        _playerRequest.value = null
     }
 
     fun setDefaultEncode(key: String) {
