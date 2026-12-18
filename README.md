@@ -5,7 +5,7 @@
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF)
 ![compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
-![ffmpeg](https://img.shields.io/badge/FFmpeg-6.0-007808)
+![ffmpeg](https://img.shields.io/badge/FFmpeg-8.1-007808)
 
 ## 功能
 
@@ -21,6 +21,7 @@
   - AV1：`libaom-av1`，压缩率最高（软件编码，耗时较长）
   - 仅音频：提取音轨并转码为 AAC（`.m4a`）
 - **后台任务**：前台服务 + 通知进度，支持取消、查看 FFmpeg 日志、分享输出文件
+- **日志管理**：任务完成 / 失败时自动把完整 FFmpeg 日志保存到 `Logs/` 目录，支持单任务导出日志、设置页合并导出全部日志；日志每 7 天自动清理（WorkManager 定时任务 + 启动时检查）
 - **提权中心**：Root / Shizuku / 无线 ADB / 有线 ADB 四种方式，用于绕过 Android 11+ 对 `Android/data` 的读取限制
 - **界面**：App Store 风格大标题、精选卡片、分组设置、深色模式；底部悬浮 Dock 分配为「今天 / 缓存 / 音频 / 任务 / 设置」
 
@@ -52,14 +53,16 @@ Android 11 起，普通应用无法直接读取其他应用的 `Android/data`，
 
 ## FFmpeg 编解码矩阵
 
-内置 `ffmpeg-kit-full 6.0-2`（GPL 构建，含 x264 / x265 / dav1d / libaom / opus）：
+内置 `dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9`（FFmpeg 8.1 维护分支，含 libx264 / libx265 / libaom-av1 / dav1d / opus）：
 
 | 编码 | 解码 | 编码 | 说明 |
 | --- | --- | --- | --- |
 | H.264 / AVC | ✅ | ✅ `libx264` | 默认，兼容性最好 |
 | H.265 / HEVC | ✅ | ✅ `libx265` | `-tag:v hvc1`，系统相册可识别 |
-| AV1 | ✅ `libdav1d` | ✅ `libaom-av1` | 编码较慢，建议高压缩需求使用 |
+| AV1 | ✅ `libdav1d` | ✅ `libaom-av1` | 软件编码，压缩率最高、耗时较长（`-cpu-used 8 -row-mt 1`） |
 | AAC 音频 | ✅ | ✅ | 输出 MP4 / M4A |
+
+> 1.1.0 及以前使用的 `com.arthenica:ffmpeg-kit-full:6.0-2` 实际不包含 `libx264`、`libx265` 与 `libaom-av1`，转码 AV1 会报 `Unknown encoder 'libaom-av1'`；1.2.0 已切换为包含完整 GPL 编码器的维护版 `ffmpeg-kit-full-gpl 8.1.9`。
 
 ## 使用步骤
 
@@ -98,8 +101,8 @@ keyPassword=******
 
 产物（按 ABI 拆分）：
 
-- `app/build/outputs/apk/release/BTA-release-1.1.0-arm64-v8a.apk`
-- `app/build/outputs/apk/release/BTA-release-1.1.0-x86_64.apk`
+- `app/build/outputs/apk/release/BTA-release-1.2.0-arm64-v8a.apk`
+- `app/build/outputs/apk/release/BTA-release-1.2.0-x86_64.apk`
 
 ## 下载
 
@@ -107,8 +110,8 @@ keyPassword=******
 
 | 文件 | 适用设备 |
 | --- | --- |
-| `BTA-release-1.1.0-arm64-v8a.apk` | 绝大多数 Android 手机 / 平板 |
-| `BTA-release-1.1.0-x86_64.apk` | Android 模拟器（x86_64）、部分特殊设备 |
+| `BTA-release-1.2.0-arm64-v8a.apk` | 绝大多数 Android 手机 / 平板 |
+| `BTA-release-1.2.0-x86_64.apk` | Android 模拟器（x86_64）、部分特殊设备 |
 
 ## 常见问题
 
@@ -125,7 +128,10 @@ A：Android 11+ 的无线调试端口是随机的，需使用「无线调试」�
 A：请确认数据线连接、USB 调试已开启，并在首次连接时勾选「一律允许使用这台计算机进行调试」。部分厂商 ROM 需要额外开启「USB 安装 / USB 调试（安全设置）」。
 
 **Q：AV1 转码很慢？**
-A：AV1 为软件编码（libaom），速度取决于 CPU。日常使用建议「原样封装」或 H.264 / HEVC。
+A：AV1 为软件编码（libaom-av1），速度取决于 CPU 与视频时长，长视频可能需要较长时间。日常使用建议「原样封装」或 H.264 / HEVC。1.2.0 起已修复 `Unknown encoder 'libaom-av1'`，可正常输出 AV1 MP4。
+
+**Q：转码日志保存在哪里？会自动清理吗？**
+A：任务结束（成功 / 失败 / 取消）时会自动写入 `Android/data/com.jiafenle.bta/files/Logs/`，包含任务信息、完整 FFmpeg 命令与输出。可在「任务」页单个任务点「导出日志」，或在「设置 → 日志」合并导出全部日志并分享。日志默认保留 7 天，每 7 天由定时任务自动清理，应用启动时也会检查一次。
 
 **Q：转码后的文件在哪里？**
 A：`Android/data/com.jiafenle.bta/files/Exports/`，在任务页可直接分享，或使用文件管理器访问。
@@ -142,10 +148,11 @@ A：不会。批量添加的任务会进入队列，前台服务按顺序串行�
 ## 技术栈
 
 - Kotlin + Jetpack Compose（Material 3）
-- [ffmpeg-kit](https://github.com/arthenica/ffmpeg-kit) 6.0-2（full-gpl）
+- [ffmpeg-kit](https://github.com/ffmpegkit-maintained/ffmpeg) 8.1.9（full-gpl 维护分支）
 - [Shizuku API](https://github.com/RikkaApps/Shizuku-API) 13.1.5
 - [adblib](https://github.com/tananaev/adblib)（TCP ADB），USB ADB 为自研传输层
 - [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer) 1.5.1
+- WorkManager（日志定时清理）
 - Coil、DataStore、Coroutines
 
 ## 免责声明

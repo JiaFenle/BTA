@@ -32,6 +32,8 @@ data class TranscodeJob(
     val speed: String = "",
     val message: String = "",
     val log: String = "",
+    /** 持久化到 Logs 目录的日志文件路径 */
+    val logFile: String? = null,
     val outputPath: String? = null,
     val outputBytes: Long = 0,
     val createdAt: Long = System.currentTimeMillis(),

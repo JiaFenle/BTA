@@ -13,7 +13,7 @@ enum class EncodeMode(
     COPY("COPY", "原样封装", "不重新编码，音视频直通合并为 MP4，速度最快", null, "mp4"),
     H264("H264", "H.264", "libx264 软件编码，兼容性最好", "libx264", "mp4"),
     HEVC("HEVC", "H.265 / HEVC", "libx265 编码，同等画质体积更小", "libx265", "mp4"),
-    AV1("AV1", "AV1", "libaom-av1 编码，压缩率最高、耗时较长", "libaom-av1", "mkv"),
+    AV1("AV1", "AV1", "libaom-av1 编码，压缩率最高、软件编码较慢", "libaom-av1", "mp4"),
     AUDIO("AUDIO", "仅音频", "提取音轨并转码为 AAC", "none", "m4a"),
     ;
 
@@ -63,7 +63,7 @@ object FfmpegEngine {
             EncodeMode.AV1 -> {
                 val maps = if (videoPath != null && audioPath != null) "-map 0:v:0 -map 1:a:0 " else ""
                 "$base ${maps}-c:v libaom-av1 -crf 32 -b:v 0 -cpu-used 8 -row-mt 1 -pix_fmt yuv420p " +
-                    "-c:a aac -b:a 192k $out"
+                    "-c:a aac -b:a 192k -movflags +faststart $out"
             }
 
             EncodeMode.AUDIO -> {

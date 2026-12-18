@@ -20,8 +20,8 @@ android {
         applicationId = "com.jiafenle.bta"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         resourceConfigurations += listOf("zh", "en")
     }
 
@@ -122,8 +122,11 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
 
-    // FFmpeg 6.0 (full-gpl): x264 / x265 / dav1d / libaom / opus
-    implementation("com.arthenica:ffmpeg-kit-full:6.0-2")
+    // FFmpeg 8.1 (full-gpl，维护分支): libx264 / libx265 / libaom-av1 / dav1d / opus
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
+
+    // 定时清理日志（每 7 天）
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     // 提权：Shizuku / ADB
     implementation("dev.rikka.shizuku:api:13.1.5")

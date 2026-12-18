@@ -66,6 +66,7 @@ fun TasksScreen(
     onRemove: (String) -> Unit,
     onClearFinished: () -> Unit,
     onOpenLibrary: () -> Unit,
+    onExportLog: (TranscodeJob) -> Unit,
 ) {
     val active = jobs.filter { !it.status.finished }
     val finished = jobs.filter { it.status.finished }
@@ -96,7 +97,12 @@ fun TasksScreen(
         if (active.isNotEmpty()) {
             item { SectionHeader("进行中") }
             items(active, key = { it.id }) { job ->
-                JobCard(job, onCancel = { onCancel(job.id) }, onRemove = { onRemove(job.id) })
+                JobCard(
+                    job = job,
+                    onCancel = { onCancel(job.id) },
+                    onRemove = { onRemove(job.id) },
+                    onExportLog = { onExportLog(job) },
+                )
             }
         }
 
@@ -105,7 +111,12 @@ fun TasksScreen(
                 SectionHeader("已完成", action = "清除记录", onAction = onClearFinished)
             }
             items(finished, key = { it.id }) { job ->
-                JobCard(job, onCancel = { onCancel(job.id) }, onRemove = { onRemove(job.id) })
+                JobCard(
+                    job = job,
+                    onCancel = { onCancel(job.id) },
+                    onRemove = { onRemove(job.id) },
+                    onExportLog = { onExportLog(job) },
+                )
             }
         }
     }
@@ -116,6 +127,7 @@ private fun JobCard(
     job: TranscodeJob,
     onCancel: () -> Unit,
     onRemove: () -> Unit,
+    onExportLog: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -218,11 +230,20 @@ private fun JobCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (expanded) "收起日志" else "查看日志",
+                        text = if (expanded) "收起" else "日志",
                         style = MaterialTheme.typography.labelSmall,
                         color = AppBlue,
                         modifier = Modifier
                             .clickable { expanded = !expanded }
+                            .padding(4.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = "导出日志",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppBlue,
+                        modifier = Modifier
+                            .clickable { onExportLog() }
                             .padding(4.dp),
                     )
                 }

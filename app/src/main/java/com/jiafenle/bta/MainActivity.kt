@@ -86,6 +86,7 @@ private fun BtaRoot(vm: MainViewModel) {
     val selection by vm.selection.collectAsStateWithLifecycle()
     val preparing by vm.preparing.collectAsStateWithLifecycle()
     val playerRequest by vm.playerRequest.collectAsStateWithLifecycle()
+    val logStats by vm.logStats.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     var showPrivilege by rememberSaveable { mutableStateOf(false) }
@@ -201,6 +202,7 @@ private fun BtaRoot(vm: MainViewModel) {
                     onRemove = vm::removeJob,
                     onClearFinished = vm::clearFinishedJobs,
                     onOpenLibrary = { tab = Tab.LIBRARY },
+                    onExportLog = vm::exportJobLog,
                 )
 
                 else -> SettingsScreen(
@@ -212,6 +214,10 @@ private fun BtaRoot(vm: MainViewModel) {
                     onSetDefaultEncode = vm::setDefaultEncode,
                     onSetAutoScan = vm::setAutoScan,
                     onClearJobs = vm::clearFinishedJobs,
+                    logStats = logStats,
+                    onExportLogs = vm::exportAllLogs,
+                    onCleanupLogs = vm::cleanupLogs,
+                    onRefreshLogs = vm::refreshLogStats,
                 )
             }
         }

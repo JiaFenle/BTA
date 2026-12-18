@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.jiafenle.bta.BtaApp
 import com.jiafenle.bta.data.AppSettings
 import com.jiafenle.bta.data.BiliCacheParser
+import com.jiafenle.bta.data.LogStore
 import com.jiafenle.bta.data.SettingsStore
 import com.jiafenle.bta.data.model.CachedVideo
 import com.jiafenle.bta.ffmpeg.EncodeMode
@@ -43,6 +44,11 @@ data class PlayerRequest(
     val coverUrl: String? = null,
 )
 
+data class LogStats(
+    val count: Int = 0,
+    val sizeBytes: Long = 0,
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as BtaApp
@@ -76,6 +82,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playerRequest = MutableStateFlow<PlayerRequest?>(null)
     val playerRequest: StateFlow<PlayerRequest?> = _playerRequest.asStateFlow()
 
+    private val _logStats = MutableStateFlow(LogStats())
+    val logStats: StateFlow<LogStats> = _logStats.asStateFlow()
+
     private var initialized = false
 
     init {
@@ -90,6 +99,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (current.autoScan) scan()
             }
+        }
+        refreshLogStats()
+    }
+
+    fun refreshLogStats() {
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) {
+                val (count, size) = graph.logs.stats()
+                LogStats(count, size)
+            }
+            _logStats.value = stats
+        }
+    }
+
+    fun exportJobLog(job: TranscodeJob) {
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                job.logFile?.let { File(it) }?.takeIf { it.exists() }
+                    ?: graph.logs.writeJobLog(job, job.log)
+            }
+            if (file != null) {
+                graph.logs.share(file)
+                _toast.value = "日志已导出：${file.name}"
+                refreshLogStats()
+            } else {
+                _toast.value = "导出日志失败"
+            }
+        }
+    }
+
+    fun exportAllLogs() {
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) { graph.logs.exportAll() }
+            if (file == null) {
+                _toast.value = "暂无日志可导出"
+            } else {
+                graph.logs.share(file)
+                _toast.value = "已导出日志合集：${file.name}"
+                refreshLogStats()
+            }
+        }
+    }
+
+    fun cleanupLogs() {
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                graph.logs.cleanupOlderThan(LogStore.RETENTION_DAYS)
+            }
+            refreshLogStats()
+            _toast.value = if (removed > 0) "已清理 $removed 个过期日志" else "没有超过 7 天的日志"
         }
     }
 

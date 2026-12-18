@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -41,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +62,7 @@ import com.jiafenle.bta.BuildConfig
 import com.jiafenle.bta.data.AppSettings
 import com.jiafenle.bta.ffmpeg.EncodeMode
 import com.jiafenle.bta.priv.PrivilegeStatus
+import com.jiafenle.bta.ui.LogStats
 import com.jiafenle.bta.ui.components.GroupCard
 import com.jiafenle.bta.ui.components.GroupDivider
 import com.jiafenle.bta.ui.components.LargeTitleBlock
@@ -70,6 +74,7 @@ import com.jiafenle.bta.ui.theme.AppGreen
 import com.jiafenle.bta.ui.theme.AppOrange
 import com.jiafenle.bta.ui.theme.AppPurple
 import com.jiafenle.bta.ui.theme.AppTeal
+import com.jiafenle.bta.util.Fmt
 
 @Composable
 fun SettingsScreen(
@@ -81,6 +86,10 @@ fun SettingsScreen(
     onSetDefaultEncode: (String) -> Unit,
     onSetAutoScan: (Boolean) -> Unit,
     onClearJobs: () -> Unit,
+    logStats: LogStats,
+    onExportLogs: () -> Unit,
+    onCleanupLogs: () -> Unit,
+    onRefreshLogs: () -> Unit,
 ) {
     val context = LocalContext.current
     var showCacheDialog by remember { mutableStateOf(false) }
@@ -99,6 +108,8 @@ fun SettingsScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
+    LaunchedEffect(Unit) { onRefreshLogs() }
 
     val encode = EncodeMode.fromKey(settings.defaultEncode)
 
@@ -207,6 +218,35 @@ fun SettingsScreen(
             }
         }
 
+        item { SectionHeader("日志") }
+        item {
+            GroupCard {
+                SettingRow(
+                    icon = Icons.Rounded.Description,
+                    iconTint = AppTeal,
+                    title = "导出日志",
+                    subtitle = if (logStats.count > 0) {
+                        "${logStats.count} 个转码日志 · ${Fmt.bytes(logStats.sizeBytes)}，合并导出后分享"
+                    } else {
+                        "暂无转码日志，完成一次任务后自动保存"
+                    },
+                    value = "导出",
+                    showChevron = true,
+                    onClick = onExportLogs,
+                )
+                GroupDivider()
+                SettingRow(
+                    icon = Icons.Rounded.DeleteSweep,
+                    iconTint = AppGray,
+                    title = "清理旧日志",
+                    subtitle = "自动清理超过 7 天的日志，每 7 天定时执行一次",
+                    value = "清理",
+                    showChevron = true,
+                    onClick = onCleanupLogs,
+                )
+            }
+        }
+
         item { SectionHeader("关于") }
         item {
             GroupCard {
@@ -214,7 +254,7 @@ fun SettingsScreen(
                     icon = Icons.Rounded.AutoAwesome,
                     iconTint = AppBlue,
                     title = "FFmpeg 引擎",
-                    subtitle = "ffmpeg-kit full · H.264 / H.265 / AV1 / AAC",
+                    subtitle = "ffmpeg-kit 8.1 full-gpl · H.264 / H.265 / AV1 / AAC",
                     value = remember { runCatching { FFmpegKitConfig.getFFmpegVersion() }.getOrDefault("6.0") },
                 )
                 GroupDivider()
